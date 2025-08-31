@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ultimate FPS Survival (GitHub Pages Ready)</title>
+  <style>
+    :root{
+      --ui-bg: rgba(0,0,0,0.65);
+      --accent: #ffb300;
+      --text: #fff;
+      --danger: #ff4040;
+      --ok: #00e676;
+    }
+    html, body { margin:0; padding:0; height:100%; background:#000; font-family:system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    canvas { display:block; }
+    /* Overlays */
+    .overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text); text-align:center; }
+    .panel { background:var(--ui-bg); border:1px solid #333; padding:24px; border-radius:14px; width:min(680px, 92vw); box-shadow:0 20px 60px rgba(0,0,0,0.6); }
+    h1,h2{ margin:.2rem 0 1rem; }
+    .btn { background:var(--accent); color:#111; border:none; padding:12px 18px; margin:8px; border-radius:12px; font-weight:700; cursor:pointer; }
+    .btn:active{ transform:translateY(1px); }
+    .btn.secondary { background:#2e2e2e; color:#eee; border:1px solid #444; }
+    .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+    .muted { opacity:.8; font-size:.95rem; }
+    /* HUD */
+    #hud { position:fixed; inset:0; pointer-events:none; color:#fff; display:none; }
+    #score { position:fixed; top:10px; left:12px; background:var(--ui-bg); padding:8px 12px; border-radius:10px; font-weight:700; }
+    #wave { position:fixed; top:10px; right:12px; background:var(--ui-bg); padding:8px 12px; border-radius:10px; font-weight:700; }
+    #ammo { position:fixed; bottom:12px; right:12px; background:var(--ui-bg); padding:8px 12px; border-radius:10px; font-weight:700; }
+    #healthWrap { position:fixed; left:12px; bottom:12px; width:240px; height:18px; border-radius:999px; background:#111; border:1px solid #333; overflow:hidden; }
+    #healthBar { height:100%; width:100%; background: linear-gradient(90deg, var(--ok), #42a5f5); }
+    #crosshair { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); font-size:26px; text-shadow:0 0 6px #000; pointer-events:none; }
+    #hitmarker { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); font-size:30px; display:none; }
+    #waveMsg { position:fixed; top:22%; left:50%; transform:translateX(-50%); font-size:40px; font-weight:900; text-shadow:0 8px 30px rgba(0,0,0,0.9); display:none; }
+    /* Floating damage */
+    .floatTxt { position:fixed; color:#ffeb3b; font-weight:900; text-shadow:0 2px 10px #000; pointer-events:none; }
+    /* Mobile controls */
+    #mobile { position:fixed; inset:0; pointer-events:none; display:none; }
+    .mwrap { position:fixed; bottom:18px; left:18px; display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:10px; opacity:.9; pointer-events:auto; }
+    .mkey { background:var(--ui-bg); color:#fff; border:1px solid #444; border-radius:16px; font-size:28px; display:flex; align-items:center; justify-content:center; user-select:none; }
+    .mkey:active { transform:scale(.98); }
+    #act { position:fixed; right:18px; bottom:18px; display:flex; flex-direction:column; gap:10px; pointer-events:auto; }
+    .actbtn { width:88px; height:88px; border-radius:20px; background:var(--ui-bg); color:#fff; border:1px solid #444; font-size:26px; }
+    /* Pause & GameOver */
+    #pause, #over, #menu { z-index:10; }
+    /* Minimap */
+    #miniBorder { position:fixed; top:10px; left:10px; width:220px; height:220px; border-radius:18px; border:2px solid #444; box-shadow:inset 0 0 14px rgba(0,0,0,0.6); pointer-events:none; }
+    /* Tooltip/help */
+    .kbd { background:#1f1f1f; border:1px solid #444; border-radius:8px; padding:2px 6px; font-weight:700; }
+    @media (max-width: 900px){
+      #mobile{ display:block; }
+      #miniBorder { width:150px; height:150px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- MENU -->
+  <div id="menu" class="overlay">
+    <div class="panel">
+      <h1>Ultimate FPS Survival</h1>
+      <p class="muted">Waves of enemies. Weapons, grenades, health packs, 3D minimap, sounds. All in one file.</p>
+      <div class="row">
+        <button class="btn" onclick="startGame('easy')">Start – Easy</button>
+        <button class="btn" onclick="startGame('medium')">Start – Medium</button>
+        <button class="btn" onclick="startGame('hard')">Start – Hard</button>
+      </div>
+      <h3>Controls</h3>
+      <p class="muted">
+        <span class="kbd">WASD</span> Move &nbsp;·&nbsp;
+        <span class="kbd">Mouse</span> Look &nbsp;·&nbsp;
+        <span class="kbd">LMB</span> Shoot &nbsp;·&nbsp;
+        <span class="kbd">RMB</span> Aim &nbsp;·&nbsp;
+        <span class="kbd">R</span> Reload &nbsp;·&nbsp;
+        <span class="kbd">G</span> Grenade &nbsp;·&nbsp;
+        <span class="kbd">1/2/3</span> Swap Weapon &nbsp;·&nbsp;
+        <span class="kbd">Esc</span> Pause
+      </p>
+      <p class="muted">Tip: Click once to lock the mouse (Pointer Lock). Runs on desktop & mobile.</p>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud">
+    <div id="score">Score: 0</div>
+    <div id="wave">Wave: 1</div>
+    <div id="ammo">Weapon: Pistol · Ammo: ∞</div>
+    <div id="healthWrap"><div id="healthBar"></div></div>
+    <div id="crosshair">+</div>
+    <div id="hitmarker">✖</div>
+    <div id="waveMsg"></div>
+    <div id="miniBorder"></div>
+  </div>
+
+  <!-- MOBILE CONTROLS -->
+  <div id="mobile">
+    <div class="mwrap">
+      <div></div>
+      <button class="mkey" ontouchstart="keyDown('KeyW')" ontouchend="keyUp('KeyW')">↑</button>
+      <div></div>
+      <button class="mkey" ontouchstart="keyDown('KeyA')" ontouchend="keyUp('KeyA')">←</button>
+      <button class="mkey" ontouchstart="keyDown('KeyS')" ontouchend="keyUp('KeyS')">↓</button>
+      <button class="mkey" ontouchstart="keyDown('KeyD')" ontouchend="keyUp('KeyD')">→</button>
+      <div></div><div></div><div></div>
+    </div>
+    <div id="act">
+      <button class="actbtn" ontouchstart="shoot()">🔥</button>
+      <button class="actbtn" ontouchstart="throwGrenade()">💣</button>
+      <button class="actbtn" ontouchstart="reload()">⟳</button>
+      <button class="actbtn" ontouchstart="cycleWeapon()">🔄</button>
+      <button class="actbtn" ontouchstart="togglePause()">⏸</button>
+    </div>
+  </div>
+
+  <!-- PAUSE -->
+  <div id="pause" class="overlay" style="display:none;">
+    <div class="panel">
+      <h2>Paused</h2>
+      <div class="row">
+        <button class="btn" onclick="togglePause()">Resume</button>
+        <button class="btn secondary" onclick="restart()">Quit to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="over" class="overlay" style="display:none;">
+    <div class="panel">
+      <h1>Game Over</h1>
+      <h3 id="finalScore">Score: 0</h3>
+      <div class="row">
+        <button class="btn" onclick="restart()">Back to Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- three.js -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.157.0/build/three.min.js"></script>
+
+  <script>
+  // ------------------ CONFIG ------------------
+  const DIFFICULTY = {
+    easy:   { enemyHP: 1.0, enemySpeed: 1.0, contactDMG: 0.6 },
+    medium: { enemyHP: 1.4, enemySpeed: 1.15, contactDMG: 0.9 },
+    hard:   { enemyHP: 1.8, enemySpeed: 1.35, contactDMG: 1.2 },
+  };
+  const WEAPONS = {
+    pistol:  { name:'Pistol', damage:12, spread:0.004, rate:200, ammo:Infinity,   reload:0,   projectiles:1 },
+    rifle:   { name:'Rifle',  damage:16, spread:0.006, rate:100, ammo:30,        reload:1100, projectiles:1 },
+    shotgun: { name:'Shotgun',damage:11, spread:0.035, rate:650, ammo:8,         reload:1500, projectiles:6 },
+  };
+  const GRENADE = { radius:9, damage:60, cooldown:1200 };
+  const SPAWN = { radius: 46, maxEnemies: 35, basePerWave: 6 };
+  const COLORS = { normal:0xff5252, fast:0xfff176, tank:0x7e57c2, boss:0x00bcd4, ground:0x1b5e20 };
+  const LAYERS = { MAIN:0, MINIMAP:1 }; // used to show markers only on minimap
+
+  // Embedded tiny sounds (very short beeps/booms for size). These play on user interaction.
+  const sounds = {
+    shoot:   new Audio("data:audio/wav;base64,UklGRJ4AAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgICAgP///8A//8AAABSU0NDAAAAPwAAAF4BAABuAQAAcQEAAGoBAABWAAAAAA8AAP//AAD//wAA"),
+    hit:     new Audio("data:audio/wav;base64,UklGRGIAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgP//AAD//wAAAFNTQ0MAAAAjAAAAJwEAAEABAABFAQAAQwEAAD8AAAAADwAA"),
+    explode: new Audio("data:audio/wav;base64,UklGRKQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgICA////AP//AAAAU1NDQwAAAEAAAABBAQAAQgEAAEMBAABBAQAAPQAAAAAPAA=="),
+    reload:  new Audio("data:audio/wav;base64,UklGRFQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgP///wD//wAAAFNTQ0MAAAAjAAAALwEAADEBAAAyAQAAMQEAADIAAABAA"),
+    pickup:  new Audio("data:audio/wav;base64,UklGRFIAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgAAAAP//AAAAU1NDQwAAACEAAAAqAQAAKwEAACoBAAArAQAAJgAA"),
+    death:   new Audio("data:audio/wav;base64,UklGRGIAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABYBWFlaAAABAACAgP//AP///wAAU1NDQwAAACEAAAApAQAAKgEAACkBAAAqAQAAKAAA")
+  };
+  Object.values(sounds).forEach(a=>{ a.volume=0.8; a.preload='auto'; });
+
+  // ------------------ STATE ------------------
+  let scene, renderer, cam, clock;
+  let miniCam;
+  let keys = {};
+  let pointerLocked = false;
+  let yaw=0, pitch=0;
+  let running = false, paused = false, over = false;
+  let difficulty = DIFFICULTY.easy;
+  let score=0, health=100, wave=1;
+  let currentWeapon = 'pistol';
+  let weaponState = { lastShot: 0, ammo: { pistol:Infinity, rifle:WEAPONS.rifle.ammo, shotgun:WEAPONS.shotgun.ammo }, reloading:false, lastGrenade:0, grenades:3 };
+  let enemies = [];     // {mesh, hp, speed, type, marker}
+  let healthPacks = []; // mesh
+  let particles = [];   // simple explosion puffs
+
+  // Player marker for minimap
+  let playerMarker;
+
+  // ------------------ INIT ------------------
+  function startGame(diffKey){
+    difficulty = DIFFICULTY[diffKey] || DIFFICULTY.easy;
+    document.getElementById('menu').style.display='none';
+    document.getElementById('hud').style.display='block';
+    initThree();
+    running = true;
+    showWaveMessage(`Wave ${wave} Incoming!`);
+    spawnWave();
+  }
+
+  function restart(){
+    location.reload();
+  }
+
+  function initThree(){
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x202225);
+
+    // Camera
+    cam = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+    cam.position.set(0, 2, 8);
+
+    // Renderer
+    renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Lights
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x333333, 1.2);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xffffff, 1.0);
+    dir.position.set(10, 20, 10);
+    scene.add(dir);
+
+    // Ground
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 220),
+      new THREE.MeshPhongMaterial({ color: COLORS.ground })
+    );
+    ground.rotation.x = -Math.PI/2;
+    scene.add(ground);
+
+    // Minimap camera (orthographic top-down)
+    const size = 120;
+    miniCam = new THREE.OrthographicCamera(-size, size, size, -size, 1, 500);
+    miniCam.position.set(0, 180, 0);
+    miniCam.lookAt(0,0,0);
+
+    // Player marker (only for minimap layer)
+    playerMarker = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 8), new THREE.MeshBasicMaterial({ color: 0x00ff95 }));
+    playerMarker.layers.set(LAYERS.MINIMAP);
+    scene.add(playerMarker);
+
+    // Controls
+    renderer.domElement.addEventListener('click', ()=>{
+      if (!pointerLocked) renderer.domElement.requestPointerLock();
+    });
+    document.addEventListener('pointerlockchange', ()=>{
+      pointerLocked = document.pointerLockElement === renderer.domElement;
+    });
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mousedown', (e)=>{
+      if (e.button===0) shoot();
+      if (e.button===2) toggleAim(true);
+    });
+    document.addEventListener('mouseup', (e)=>{
+      if (e.button===2) toggleAim(false);
+    });
+    document.addEventListener('keydown', (e)=>{
+      keys[e.code]=true;
+      if(e.code==='KeyG') throwGrenade();
+      if(e.code==='KeyR') reload();
+      if(e.code==='Digit1') setWeapon('pistol');
+      if(e.code==='Digit2') setWeapon('rifle');
+      if(e.code==='Digit3') setWeapon('shotgun');
+      if(e.code==='Escape') togglePause();
+    });
+    document.addEventListener('keyup', (e)=>{ keys[e.code]=false; });
+
+    window.addEventListener('resize', onResize);
+    onResize();
+
+    clock = new THREE.Clock();
+    requestAnimationFrame(loop);
+    updateHUD();
+  }
+
+  // ------------------ INPUT ------------------
+  function onMouseMove(e){
+    if(!pointerLocked || !running || paused) return;
+    const sens = 0.0028;
+    yaw -= e.movementX * sens;
+    pitch -= e.movementY * sens;
+    pitch = Math.max(-Math.PI/2 + 0.01, Math.min(Math.PI/2 - 0.01, pitch));
+    const dir = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+    cam.quaternion.setFromEuler(dir);
+  }
+  function toggleAim(on){
+    cam.fov = on ? 46 : 75;
+    cam.updateProjectionMatrix();
+  }
+  function keyDown(code){ keys[code]=true; }
+  function keyUp(code){ keys[code]=false; }
+
+  // ------------------ GAMEPLAY ------------------
+  function spawnWave(){
+    const toSpawn = Math.min(SPAWN.basePerWave + Math.floor(wave*1.3), SPAWN.maxEnemies);
+    // Boss every 5th wave
+    if (wave % 5 === 0){
+      spawnEnemy('boss');
+    }
+    for(let i=0;i<toSpawn;i++){
+      const r = Math.random();
+      const type = r<0.65 ? 'normal' : (r<0.85 ? 'fast' : 'tank');
+      spawnEnemy(type);
+    }
+  }
+
+  function spawnEnemy(type){
+    const mat = new THREE.MeshPhongMaterial({ color: COLORS[type]||COLORS.normal });
+    const sizeMap = { normal:[1,2,1], fast:[0.8,1.6,0.8], tank:[1.6,2.6,1.6], boss:[3,5,3] };
+    const speedMap = { normal:0.015, fast:0.035, tank:0.009, boss:0.012 };
+    const hpMap = { normal: 30, fast: 18, tank: 70, boss: 400 };
+    const pointsMap = { normal: 8, fast: 12, tank: 20, boss: 120 };
+
+    const g = new THREE.BoxGeometry(...sizeMap[type]);
+    const m = new THREE.Mesh(g, mat);
+    const a = Math.random()*Math.PI*2;
+    const r = SPAWN.radius * (0.5 + Math.random()*0.5);
+    m.position.set(Math.cos(a)*r, sizeMap[type][1]/2, Math.sin(a)*r);
+    m.castShadow = false; m.receiveShadow = true;
+    m.userData = { type, hp: Math.floor(hpMap[type]*difficulty.enemyHP), speed: speedMap[type]*difficulty.enemySpeed, points: pointsMap[type], lastHit:0 };
+    scene.add(m);
+
+    // Minimap marker
+    const marker = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xff5555 }));
+    marker.layers.set(LAYERS.MINIMAP);
+    scene.add(marker);
+
+    enemies.push({ mesh:m, marker });
+  }
+
+  function spawnHealthPack(pos){
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.9,0.9,0.9), new THREE.MeshPhongMaterial({ color: 0x00e676 }));
+    pack.position.copy(pos);
+    pack.userData = { heal: 25 };
+    scene.add(pack);
+    healthPacks.push(pack);
+    setTimeout(()=>{
+      // auto-despawn after 20s
+      const i = healthPacks.indexOf(pack);
+      if(i>=0 && pack.parent){ scene.remove(pack); healthPacks.splice(i,1); }
+    }, 20000);
+  }
+
+  function damagePlayer(amount){
+    health -= amount;
+    if(health < 0) health = 0;
+    flashDamage();
+    if(health===0) gameOver();
+  }
+
+  function gameOver(){
+    running = false; over = true;
+    document.exitPointerLock?.();
+    document.getElementById('hud').style.display='none';
+    document.getElementById('over').style.display='flex';
+    document.getElementById('finalScore').textContent = `Score: ${score}`;
+  }
+
+  function togglePause(){
+    if(!running || over) return;
+    paused = !paused;
+    document.getElementById('pause').style.display = paused ? 'flex' : 'none';
+    if (paused) document.exitPointerLock?.();
+  }
+
+  function reload(){
+    const w = WEAPONS[currentWeapon];
+    if(w.reload===0 || weaponState.reloading) return;
+    // only reload if not full
+    if(weaponState.ammo[currentWeapon] >= w.ammo) return;
+    weaponState.reloading = true;
+    sounds.reload.currentTime = 0; sounds.reload.play();
+    setTimeout(()=>{
+      weaponState.ammo[currentWeapon] = w.ammo;
+      weaponState.reloading = false;
+      updateHUD();
+    }, w.reload);
+  }
+
+  function setWeapon(key){
+    currentWeapon = key;
+    updateHUD();
+  }
+  function cycleWeapon(){
+    currentWeapon = currentWeapon==='pistol' ? 'rifle' : (currentWeapon==='rifle' ? 'shotgun' : 'pistol');
+    updateHUD();
+  }
+
+  function shoot(){
+    if(!running || paused) return;
+    const now = performance.now();
+    const w = WEAPONS[currentWeapon];
+    if (now - weaponState.lastShot < w.rate) return;
+    if (w.reload>0){ // finite ammo
+      if (weaponState.ammo[currentWeapon] <= 0) { reload(); return; }
+      weaponState.ammo[currentWeapon]--;
+    }
+    weaponState.lastShot = now;
+    try { sounds.shoot.currentTime=0; sounds.shoot.play(); } catch(e){}
+
+    // Hit scan ray(s) with simple spread
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    for(let p=0; p<w.projectiles; p++){
+      const spreadX = (Math.random()-0.5)*w.spread*2 * (cam.fov/75);
+      const spreadY = (Math.random()-0.5)*w.spread*2 * (cam.fov/75);
+      const spread = new THREE.Vector3(spreadX, spreadY, 0);
+      const tmp = dir.clone().add(spread).normalize();
+      raycastDamage(cam.position.clone(), tmp, w.damage);
+    }
+    showHitMarker();
+    updateHUD();
+  }
+
+  function raycastDamage(origin, direction, dmg){
+    const ray = new THREE.Raycaster(origin, direction, 0, 200);
+    const meshes = enemies.map(e=>e.mesh);
+    const hits = ray.intersectObjects(meshes, false);
+    if(hits.length){
+      const target = hits[0].object;
+      // Headshot bonus if y point is top quarter
+      const point = hits[0].point;
+      const topY = target.position.y + target.geometry.parameters.height/2;
+      const headshot = (topY - point.y) < (target.geometry.parameters.height * 0.25);
+      const finalDmg = Math.round(dmg * (headshot ? 1.5 : 1));
+      const e = enemies.find(x=>x.mesh===target);
+      if(!e) return;
+      e.mesh.userData.hp -= finalDmg;
+      floatText(point, headshot ? `${finalDmg}!` : `${finalDmg}`);
+
+      try { sounds.hit.currentTime=0; sounds.hit.play(); } catch(e){}
+
+      if(e.mesh.userData.hp <= 0){
+        // death
+        score += e.mesh.userData.points;
+        try { sounds.death.currentTime=0; sounds.death.play(); } catch(err){}
+        // drop chance
+        if(Math.random() < 0.25){
+          spawnHealthPack(e.mesh.position.clone());
+        }
+        // remove enemy + marker
+        scene.remove(e.mesh);
+        scene.remove(e.marker);
+        enemies.splice(enemies.indexOf(e),1);
+        // If wave cleared, spawn next
+        if(enemies.length===0){
+          wave++;
+          showWaveMessage(`Wave ${wave} Incoming!`);
+          spawnWave();
+        }
+        updateHUD();
+      }
+    }
+  }
+
+  function throwGrenade(){
+    if(!running || paused) return;
+    const now = performance.now();
+    if(now - weaponState.lastGrenade < GRENADE.cooldown) return;
+    if(weaponState.grenades <= 0) return;
+    weaponState.grenades--;
+    weaponState.lastGrenade = now;
+    // simple explosion at player forward few units
+    const pos = cam.position.clone().add(cam.getWorldDirection(new THREE.Vector3()).multiplyScalar(6));
+    try { sounds.explode.currentTime=0; sounds.explode.play(); } catch(e){}
+    spawnExplosion(pos);
+    enemies.slice().forEach(e=>{
+      const d = e.mesh.position.distanceTo(pos);
+      if(d < GRENADE.radius){
+        const falloff = 1 - (d/GRENADE.radius);
+        e.mesh.userData.hp -= Math.round(GRENADE.damage * falloff);
+        // knockback
+        const dir = e.mesh.position.clone().sub(pos).normalize().multiplyScalar(2*falloff);
+        e.mesh.position.add(dir);
+        floatText(e.mesh.position, Math.round(GRENADE.damage*falloff));
+        if(e.mesh.userData.hp<=0){
+          score += e.mesh.userData.points;
+          scene.remove(e.mesh);
+          scene.remove(e.marker);
+          enemies.splice(enemies.indexOf(e),1);
+          if(enemies.length===0){
+            wave++;
+            showWaveMessage(`Wave ${wave} Incoming!`);
+            spawnWave();
+          }
+          updateHUD();
+        }
+      }
+    });
+    updateHUD();
+  }
+
+  function spawnExplosion(center){
+    for(let i=0;i<24;i++){
+      const geo = new THREE.SphereGeometry(0.24, 6, 6);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffc107 });
+      const p = new THREE.Mesh(geo, mat);
+      p.position.copy(center);
+      p.userData = { life: 0.6, vel: new THREE.Vector3((Math.random()-0.5)*6, (Math.random())*6, (Math.random()-0.5)*6) };
+      scene.add(p);
+      particles.push(p);
+    }
+  }
+
+  function flashDamage(){
+    const hb = document.getElementById('healthBar');
+    hb.style.background = `linear-gradient(90deg, ${health>30?'var(--ok)':'var(--danger)'}, #42a5f5)`;
+  }
+
+  function showHitMarker(){
+    const el = document.getElementById('hitmarker');
+    el.style.display='block';
+    setTimeout(()=> el.style.display='none', 80);
+  }
+
+  function floatText(worldPos, txt){
+    // project to screen
+    const p = worldPos.clone().project(cam);
+    const x = (p.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-p.y * 0.5 + 0.5) * window.innerHeight;
+    const div = document.createElement('div');
+    div.className='floatTxt';
+    div.textContent = txt;
+    div.style.left = (x-8)+'px';
+    div.style.top = (y-12)+'px';
+    document.body.appendChild(div);
+    setTimeout(()=>{ div.style.transform='translateY(-24px)'; div.style.opacity='0.2'; }, 10);
+    setTimeout(()=> div.remove(), 600);
+  }
+
+  function updateHUD(){
+    const w = WEAPONS[currentWeapon];
+    const ammo = (w.reload===0) ? '∞' : (weaponState.ammo[currentWeapon] + '/' + w.ammo);
+    document.getElementById('ammo').textContent = `Weapon: ${w.name} · Ammo: ${ammo} · Grenades: ${weaponState.grenades}`;
+    document.getElementById('score').textContent = `Score: ${score}`;
+    document.getElementById('wave').textContent = `Wave: ${wave}`;
+    document.getElementById('healthBar').style.width = `${Math.max(0, Math.min(100, health))}%`;
+  }
+
+  function showWaveMessage(t){
+    const el = document.getElementById('waveMsg');
+    el.textContent = t;
+    el.style.display='block';
+    el.style.opacity='1';
+    setTimeout(()=>{ el.style.opacity='0'; }, 1400);
+    setTimeout(()=>{ el.style.display='none'; }, 2000);
+  }
+
+  // ------------------ LOOP ------------------
+  function loop(){
+    requestAnimationFrame(loop);
+    if(!running || paused) return;
+
+    const dt = clock.getDelta();
+
+    // Movement (WASD relative to yaw)
+    const speed = 10 * dt;
+    const forward = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).negate();
+    const right   = new THREE.Vector3().crossVectors(forward, new THREE.Vector3(0,1,0)).negate();
+    if(keys['KeyW']) cam.position.addScaledVector(forward, speed);
+    if(keys['KeyS']) cam.position.addScaledVector(forward, -speed);
+    if(keys['KeyA']) cam.position.addScaledVector(right, -speed);
+    if(keys['KeyD']) cam.position.addScaledVector(right, speed);
+
+    // Enemies AI & contact damage
+    enemies.forEach(e=>{
+      const toPlayer = cam.position.clone().sub(e.mesh.position);
+      toPlayer.y = 0; // keep on ground
+      const dist = Math.max(0.001, toPlayer.length());
+      const dir = toPlayer.normalize();
+      const move = e.mesh.userData.speed * 60 * dt;
+      if(dist>1.2) e.mesh.position.addScaledVector(dir, move);
+      // Contact damage
+      if(dist < 1.6){
+        damagePlayer(0.25 * difficulty.contactDMG);
+      }
+      // keep marker synced
+      e.marker.position.set(e.mesh.position.x, 0.2, e.mesh.position.z);
+    });
+
+    // Pickups
+    for(let i=healthPacks.length-1;i>=0;i--){
+      const hp = healthPacks[i];
+      hp.rotation.y += dt*2;
+      if(hp.position.distanceTo(cam.position) < 2.2){
+        health = Math.min(100, health + hp.userData.heal);
+        try { sounds.pickup.currentTime=0; sounds.pickup.play(); } catch(e){}
+        scene.remove(hp);
+        healthPacks.splice(i,1);
+        updateHUD();
+      }
+    }
+
+    // Particles
+    for(let i=particles.length-1;i>=0;i--){
+      const p = particles[i];
+      p.userData.life -= dt;
+      p.position.addScaledVector(p.userData.vel, dt);
+      p.material.opacity = Math.max(0, p.userData.life/0.6);
+      if(p.userData.life <= 0){ scene.remove(p); particles.splice(i,1); }
+    }
+
+    // Update player minimap marker
+    playerMarker.position.set(cam.position.x, 0.2, cam.position.z);
+
+    // Render full
+    renderer.setViewport(0,0,window.innerWidth,window.innerHeight);
+    renderer.setScissorTest(false);
+    renderer.render(scene, cam);
+
+    // Render minimap (top-left)
+    const miniSize = window.innerWidth > 900 ? 220 : 150;
+    renderer.setViewport(12, window.innerHeight - miniSize - 12, miniSize, miniSize);
+    renderer.setScissor(12, window.innerHeight - miniSize - 12, miniSize, miniSize);
+    renderer.setScissorTest(true);
+    // Only show markers on minimap layer? We'll show all; markers are small.
+    miniCam.position.set(cam.position.x, 180, cam.position.z);
+    miniCam.lookAt(cam.position.x, 0, cam.position.z);
+    renderer.render(scene, miniCam);
+    renderer.setScissorTest(false);
+  }
+
+  // ------------------ UTIL ------------------
+  function onResize(){
+    cam.aspect = window.innerWidth / window.innerHeight;
+    cam.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  </script>
+</body>
+</html>
